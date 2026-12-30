@@ -11,6 +11,8 @@ qt_add_executable(PhotoEditer
     widget.cpp
     widget.h
     widget.ui
+    imagetransform.h imagetransform.cpp
+    imagethreshold.h imagethreshold.cpp
 )
 
 target_link_libraries(PhotoEditer

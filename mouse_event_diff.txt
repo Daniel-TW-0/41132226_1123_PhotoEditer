@@ -1,0 +1,380 @@
+diff --git a/widget.cpp b/widget.cpp
+index a373aa7..db9e84f 100644
+--- a/widget.cpp
++++ b/widget.cpp
+@@ -1,8 +1,20 @@
+ #include "widget.h"
++#include <QDebug>
++#include <cstring>
+ 
+ Widget::Widget(QWidget *parent)
+     : QMainWindow(parent)
+ {
++    QPixmap initPixmap(300, 200);
++    initPixmap.fill(QColor(255, 255, 255));
++
++    dstWin = new QLabel();
++    dstWin->resize(300, 200);
++    dstWin->setScaledContents(true);
++    dstWin->setPixmap(initPixmap);
++
++    gWin = new ImageTransform();
++    tWin = new ImageThreshold();
+     setWindowTitle(tr("PhotoEditer"));
+     resize(900, 650);
+ 
+@@ -15,6 +27,22 @@ Widget::Widget(QWidget *parent)
+     scrollArea->setWidgetResizable(true);
+     setCentralWidget(scrollArea);
+ 
++    statusLabel = new QLabel(this);
++    statusLabel->setText(QStringLiteral("指標位置:"));
++    statusLabel->setFixedWidth(90);
++
++    MousePosLabel = new QLabel(this);
++    MousePosLabel->setText(QStringLiteral(" "));
++    MousePosLabel->setFixedWidth(150);
++
++    statusBar()->addPermanentWidget(statusLabel);
++    statusBar()->addPermanentWidget(MousePosLabel);
++
++    setMouseTracking(true);
++    scrollArea->setMouseTracking(true);
++    scrollArea->viewport()->setMouseTracking(true);
++    imageLabel->setMouseTracking(true);
++
+     createActions();
+     createMenus();
+     createToolBars();
+@@ -24,6 +52,9 @@ Widget::Widget(QWidget *parent)
+ 
+ Widget::~Widget()
+ {
++    delete dstWin;
++    delete gWin;
++    delete tWin;
+ }
+ 
+ void Widget::createActions()
+@@ -63,6 +94,29 @@ void Widget::createActions()
+     grayscaleAction->setShortcut(QKeySequence(tr("Ctrl+G")));
+     grayscaleAction->setStatusTip(tr("轉換為灰階影像"));
+     connect(grayscaleAction, &QAction::triggered, this, &Widget::grayscaleImage);
++
++    connect(exitAction, SIGNAL(triggered()), dstWin, SLOT(close()));
++    connect(exitAction, SIGNAL(triggered()), tWin, SLOT(close()));
++
++    geometryAction = new QAction(QStringLiteral("幾何轉換"), this);
++    geometryAction->setShortcut(tr("Ctrl+Shift+G"));
++    geometryAction->setStatusTip(QStringLiteral("影像幾何轉換"));
++    connect(geometryAction, SIGNAL(triggered()), this, SLOT(showGeometryTransform()));
++
++    histogramAction = new QAction(QStringLiteral("直方圖"), this);
++    histogramAction->setShortcut(tr("Ctrl+H"));
++    histogramAction->setStatusTip(QStringLiteral("影像直方圖"));
++    histogramAction->setEnabled(false);
++    connect(histogramAction, SIGNAL(triggered()), this, SLOT(showHistogram()));
++
++    thresholdAction = new QAction(QStringLiteral("二值化"), this);
++    thresholdAction->setShortcut(tr("Ctrl+T"));
++    thresholdAction->setStatusTip(QStringLiteral("影像二值化"));
++    connect(thresholdAction, SIGNAL(triggered()), this, SLOT(showThreshold()));
++
++    thresholdToolAction = new QAction(QStringLiteral("閥值化"), this);
++    thresholdToolAction->setStatusTip(QStringLiteral("互動式影像二元閥值處理"));
++    connect(thresholdToolAction, SIGNAL(triggered()), this, SLOT(showThresholdTool()));
+ }
+ 
+ void Widget::createMenus()
+@@ -92,6 +146,10 @@ void Widget::createToolBars()
+     mainToolBar->addAction(resetAction);
+     mainToolBar->addSeparator();
+     mainToolBar->addAction(exitAction);
++    mainToolBar->addAction(geometryAction);
++    mainToolBar->addAction(histogramAction);
++    mainToolBar->addAction(thresholdAction);
++    mainToolBar->addAction(thresholdToolAction);
+ }
+ 
+ void Widget::openImage()
+@@ -115,6 +173,7 @@ void Widget::openImage()
+     originalImage = loadedImage;
+     currentImage = loadedImage;
+     updateImageDisplay();
++    histogramAction->setEnabled(!currentImage.isNull());
+     statusBar()->showMessage(tr("已開啟：%1 (%2 x %3)")
+                                  .arg(fileName)
+                                  .arg(currentImage.width())
+@@ -183,3 +242,190 @@ void Widget::updateImageDisplay()
+     imageLabel->setPixmap(QPixmap::fromImage(currentImage));
+     imageLabel->adjustSize();
+ }
++
++void Widget::showGeometryTransform()
++{
++    if (currentImage.isNull())
++        return;
++    delete gWin;
++    gWin = new ImageTransform();
++    connect(exitAction, SIGNAL(triggered()), gWin, SLOT(close()));
++    gWin->srcImg = currentImage;
++    gWin->inWin->setPixmap(QPixmap::fromImage(gWin->srcImg));
++    gWin->show();
++}
++
++void Widget::showHistogram()
++{
++    if (currentImage.isNull())
++        return;
++    calcHist(&currentImage, mtx);
++    drawHistogram(mtx, &dstImg);
++    dstWin->setPixmap(QPixmap::fromImage(dstImg));
++    if (dstWin->isVisible())
++        dstWin->hide();
++    dstWin->setWindowTitle(QStringLiteral("直方圖"));
++    dstWin->show();
++}
++
++void Widget::calcHist(QImage *srcImg, unsigned int *hisMtx)
++{
++    std::memset(hisMtx, 0, sizeof(unsigned int) * hisSize);
++    for (int j = 0; j < srcImg->height(); j++)
++    {
++        for (int i = 0; i < srcImg->width(); i++)
++        {
++            int tmpPix = qGray(srcImg->pixel(i, j));
++            hisMtx[tmpPix]++;
++        }
++    }
++}
++
++void Widget::drawHistogram(unsigned int *hisMtx, QImage *rsltImg)
++{
++    unsigned int max = 0;
++    *rsltImg = QImage(QSize(W, H), QImage::Format_RGB32);
++    rsltImg->fill(Qt::white);
++
++    for (int i = 0; i < hisSize; i++)
++    {
++        if (hisMtx[i] > max)
++            max = hisMtx[i];
++    }
++    if (max == 0)
++        return;
++
++    QPainter painter;
++    painter.begin(rsltImg);
++    painter.setPen(Qt::black);
++    for (int i = 0; i < hisSize; i++)
++    {
++        int top = H - static_cast<int>((static_cast<quint64>(hisMtx[i]) * H) / max);
++        if (top < H)
++            painter.drawLine(i, top, i, H - 1);
++    }
++    painter.end();
++}
++
++void Widget::showThreshold()
++{
++    if (currentImage.isNull())
++        return;
++    calcHist(&currentImage, mtx);
++    int thr = getThreshold(&currentImage, mtx);
++    getBinaryImage(&currentImage, &dstImg, thr);
++    dstWin->setPixmap(QPixmap::fromImage(dstImg));
++    if (dstWin->isVisible())
++        dstWin->hide();
++    dstWin->setWindowTitle(QStringLiteral("二值化"));
++    dstWin->show();
++}
++
++int Widget::getThreshold(QImage *srcImg, unsigned int *hisMtx)
++{
++    unsigned long long totalPixels =
++        static_cast<unsigned long long>(srcImg->width()) * srcImg->height();
++    if (totalPixels == 0)
++        return 0;
++
++    unsigned long long sum = 0;
++    for (int i = 0; i < hisSize; i++)
++        sum += static_cast<unsigned long long>(i) * hisMtx[i];
++
++    return static_cast<int>(sum / totalPixels);
++}
++
++void Widget::getBinaryImage(QImage *srcImg, QImage *rsltImg, int TH)
++{
++    *rsltImg = QImage(QSize(srcImg->width(), srcImg->height()), QImage::Format_Mono);
++    rsltImg->setColorCount(2);
++    rsltImg->setColor(0, qRgb(0, 0, 0));
++    rsltImg->setColor(1, qRgb(255, 255, 255));
++
++    qDebug() << "Threshold=" << TH;
++    for (int j = 0; j < srcImg->height(); j++)
++    {
++        for (int i = 0; i < srcImg->width(); i++)
++        {
++            int tmpPix = (qGray(srcImg->pixel(i, j)) > TH) ? 1 : 0;
++            rsltImg->setPixel(i, j, tmpPix);
++        }
++    }
++}
++
++void Widget::showThresholdTool()
++{
++    if (currentImage.isNull())
++        return;
++    tWin->setSourceImage(currentImage);
++    if (tWin->isVisible())
++        tWin->hide();
++    tWin->show();
++}
++
++
++QPoint Widget::mapToImagePos(const QPoint &winPos, bool *isInside) const
++{
++    const QPoint labelPos = imageLabel->mapFrom(this, winPos);
++    if (!currentImage.isNull() &&
++        imageLabel->width() > 0 && imageLabel->height() > 0 &&
++        labelPos.x() >= 0 && labelPos.x() < imageLabel->width() &&
++        labelPos.y() >= 0 && labelPos.y() < imageLabel->height())
++    {
++        if (isInside)
++            *isInside = true;
++        int ix = static_cast<int>((static_cast<long long>(labelPos.x()) * currentImage.width()) / imageLabel->width());
++        int iy = static_cast<int>((static_cast<long long>(labelPos.y()) * currentImage.height()) / imageLabel->height());
++        return QPoint(ix, iy);
++    }
++    if (isInside)
++        *isInside = false;
++    return labelPos;
++}
++
++void Widget::mouseMoveEvent(QMouseEvent *event)
++{
++    bool inImage = false;
++    QPoint pt = mapToImagePos(event->position().toPoint(), &inImage);
++    if (inImage)
++    {
++        int gray = qGray(currentImage.pixel(pt.x(), pt.y()));
++        MousePosLabel->setText(
++            QString("(%1, %2) = %3").arg(pt.x()).arg(pt.y()).arg(gray));
++    }
++    else
++    {
++        MousePosLabel->setText(
++            QString("(%1, %2)").arg(pt.x()).arg(pt.y()));
++    }
++}
++
++void Widget::mousePressEvent(QMouseEvent *event)
++{
++    bool inImage = false;
++    QPoint pt = mapToImagePos(event->position().toPoint(), &inImage);
++    QString str = QString("(%1, %2)").arg(pt.x()).arg(pt.y());
++
++    if (event->button() == Qt::LeftButton)
++        statusBar()->showMessage(QStringLiteral("左鍵:") + str);
++    else if (event->button() == Qt::RightButton)
++        statusBar()->showMessage(QStringLiteral("右鍵:") + str);
++    else if (event->button() == Qt::MiddleButton)
++        statusBar()->showMessage(QStringLiteral("中鍵:") + str);
++}
++
++void Widget::mouseReleaseEvent(QMouseEvent *event)
++{
++    bool inImage = false;
++    QPoint pt = mapToImagePos(event->position().toPoint(), &inImage);
++    QString str = QString("(%1, %2)").arg(pt.x()).arg(pt.y());
++    statusBar()->showMessage(QStringLiteral("釋放:") + str);
++}
++
++void Widget::mouseDoubleClickEvent(QMouseEvent *event)
++{
++    bool inImage = false;
++    QPoint pt = mapToImagePos(event->position().toPoint(), &inImage);
++    QString str = QString("(%1, %2)").arg(pt.x()).arg(pt.y());
++    statusBar()->showMessage(QStringLiteral("雙擊:") + str);
++}
+\ No newline at end of file
+diff --git a/widget.h b/widget.h
+index 9d70d65..e497bc9 100644
+--- a/widget.h
++++ b/widget.h
+@@ -15,6 +15,14 @@
+ #include <QPixmap>
+ #include <QTransform>
+ #include <QStyle>
++#include <QPainter>
++#include <QMouseEvent>
++#include "imagetransform.h"
++#include "imagethreshold.h"
++
++const int hisSize = 256;
++const int H = hisSize;
++const int W = hisSize;
+ 
+ class Widget : public QMainWindow
+ {
+@@ -24,6 +32,12 @@ public:
+     Widget(QWidget *parent = nullptr);
+     ~Widget();
+ 
++protected:
++    void mouseDoubleClickEvent(QMouseEvent *event) override;
++    void mouseMoveEvent(QMouseEvent *event) override;
++    void mousePressEvent(QMouseEvent *event) override;
++    void mouseReleaseEvent(QMouseEvent *event) override;
++
+ private slots:
+     void openImage();
+     void saveImage();
+@@ -31,12 +45,24 @@ private slots:
+     void rotateImage();
+     void grayscaleImage();
+ 
++    void showGeometryTransform();
++    void showHistogram();
++    void showThreshold();
++    void showThresholdTool();
++
+ private:
+     void createActions();
+     void createMenus();
+     void createToolBars();
+     void updateImageDisplay();
+ 
++    void calcHist(QImage *srcImg, unsigned int *hisMtx);
++    void drawHistogram(unsigned int *hisMtx, QImage *rsltImg);
++    int getThreshold(QImage *srcImg, unsigned int *hisMtx);
++    void getBinaryImage(QImage *srcImg, QImage *rsltImg, int TH);
++
++    QPoint mapToImagePos(const QPoint &winPos, bool *isInside = nullptr) const;
++
+     QScrollArea *scrollArea;
+     QLabel      *imageLabel;
+     QImage      originalImage;
+@@ -54,6 +80,20 @@ private:
+     QAction *resetAction;
+     QAction *rotateAction;
+     QAction *grayscaleAction;
++
++    ImageTransform *gWin;
++    ImageThreshold *tWin;
++    QLabel         *dstWin;
++    QImage         dstImg;
++    unsigned int   mtx[hisSize];
++
++    QAction *geometryAction;
++    QAction *histogramAction;
++    QAction *thresholdAction;
++    QAction *thresholdToolAction;
++
++    QLabel *statusLabel;
++    QLabel *MousePosLabel;
+ };
+ 
+-#endif
+\ No newline at end of file
++#endif // WIDGET_H
+\ No newline at end of file

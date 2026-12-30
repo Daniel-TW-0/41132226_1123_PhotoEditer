@@ -1,0 +1,79 @@
+{
+	"configurations" : 
+	[
+		{
+			"directories" : 
+			[
+				{
+					"build" : ".",
+					"hasInstallRule" : true,
+					"jsonFile" : "directory-.-Debug-4d9ac03ae796ea14dcf7.json",
+					"minimumCMakeVersion" : 
+					{
+						"string" : "3.16"
+					},
+					"projectIndex" : 0,
+					"source" : ".",
+					"targetIndexes" : 
+					[
+						0,
+						1,
+						2
+					]
+				}
+			],
+			"name" : "Debug",
+			"projects" : 
+			[
+				{
+					"directoryIndexes" : 
+					[
+						0
+					],
+					"name" : "PhotoEditer",
+					"targetIndexes" : 
+					[
+						0,
+						1,
+						2
+					]
+				}
+			],
+			"targets" : 
+			[
+				{
+					"directoryIndex" : 0,
+					"id" : "PhotoEditer::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-PhotoEditer-Debug-62e89e5ba4d5d848b40d.json",
+					"name" : "PhotoEditer",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "PhotoEditer_autogen::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-PhotoEditer_autogen-Debug-288f65ee4a82ac6f8bd0.json",
+					"name" : "PhotoEditer_autogen",
+					"projectIndex" : 0
+				},
+				{
+					"directoryIndex" : 0,
+					"id" : "PhotoEditer_autogen_timestamp_deps::@6890427a1f51a3e7e1df",
+					"jsonFile" : "target-PhotoEditer_autogen_timestamp_deps-Debug-b7c82b099efc5560224a.json",
+					"name" : "PhotoEditer_autogen_timestamp_deps",
+					"projectIndex" : 0
+				}
+			]
+		}
+	],
+	"kind" : "codemodel",
+	"paths" : 
+	{
+		"build" : "C:/Qt_example/41132226_1123_Photo_Editer/PhotoEditer/build/Desktop_Qt_6_12_0_MinGW_64_bit_Debug",
+		"source" : "C:/Qt_example/41132226_1123_Photo_Editer/PhotoEditer"
+	},
+	"version" : 
+	{
+		"major" : 2,
+		"minor" : 7
+	}
+}
